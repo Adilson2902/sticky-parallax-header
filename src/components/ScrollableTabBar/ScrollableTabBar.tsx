@@ -183,18 +183,19 @@ class ScrollableTabBar extends React.PureComponent<ScrollableTabBarProps, State>
           showsHorizontalScrollIndicator={false}>
           {tabs.map((tab, page) => {
             const isTabActive = activeTab === page;
-            const tabKey = tab.title || `tab ${page}`;
+            const tabLabel = tab.title?.trim() || `Tab ${page + 1}`;
 
             return (
               <TouchableOpacity
                 onLayout={(x) => {
                   this.tabsWidth[page] = x.nativeEvent.layout.width;
                 }}
-                key={tabKey}
+                key={page + ':' + tabLabel}
                 accessible
                 style={[tabWrapperStyle, styles.noMargins]}
-                accessibilityLabel={tabKey}
-                accessibilityTraits="button"
+                accessibilityLabel={tabLabel}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: isTabActive }}
                 activeOpacity={0.9}
                 onPress={() => this.goToPage(page)}>
                 <View
