@@ -1,5 +1,5 @@
 import React, { ReactElement, ReactNode, VFC } from 'react';
-import type { ImageSourcePropType } from 'react-native';
+import type { ImageSourcePropType, StyleProp, TextStyle, ViewStyle, Insets } from 'react-native';
 import { AvatarHeader, TabbedHeader, DetailsHeader } from './predefinedComponents';
 import {
   default as StickyParallaxHeaderComponent,
@@ -29,6 +29,28 @@ export type MountedTabType = {
 };
 
 export interface Tab {
+  /** Unique identity when the tab list can be reordered or renamed. */
+  id?: string;
+  testID?: string;
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
+  /** A visible counter. Use badgeLabel for a spoken alternative, e.g. "3 unread". */
+  badge?: string | number;
+  badgeLabel?: string;
+  badgeStyle?: StyleProp<TextStyle>;
+  buttonStyle?: StyleProp<ViewStyle>;
+  labelStyle?: StyleProp<TextStyle>;
+  selectedLabelStyle?: StyleProp<TextStyle>;
+  numberOfLines?: number;
+  allowFontScaling?: boolean;
+  maxFontSizeMultiplier?: number;
+  /** Extra distance from each measured edge of the underline. */
+  indicatorInset?: number;
+  hitSlop?: Insets;
+  onLongPress?: (index: number) => void;
+  /** Overrides the default second tap on an already active tab. */
+  onReselect?: (index: number) => void;
+  renderLabel?: (active: boolean, index: number) => ReactNode;
   content: ReactElement;
   title?: string;
   icon?: ReactElement | ((isActive: boolean) => ReactElement);

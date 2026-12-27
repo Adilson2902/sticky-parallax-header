@@ -8,9 +8,8 @@ import {
   ViewStyle,
   TextStyle,
   StyleProp,
-  Dimensions,
 } from 'react-native';
-import { constants } from '../../constants';
+import { frameFor, indicator, offsetFor, keyOf, labelOf, Frame } from './tabGeometry';
 import styles from './ScrollableTabBar.styles';
 import type { Tab } from 'react-native-sticky-parallax-header';
 
@@ -31,98 +30,95 @@ export type ScrollableTabBarProps = {
   tabUnderlineColor?: string | null;
   tabsContainerHorizontalPadding?: number;
 };
-type State = { tabUnderlineWidth: number[] };
+type State = {
+  frames: Record<string, Frame>;
+  viewport: number;
+  content: number;
+};
 
 class ScrollableTabBar extends React.PureComponent<ScrollableTabBarProps, State> {
-  tabsWidth: number[];
+  state: State = { frames: {}, viewport: 0, content: 0 };
+  scrollView: ScrollView | null = null;
 
-  scrollView: ScrollView | null;
-
-  currentXPosition: number;
-
-  constructor(props: ScrollableTabBarProps) {
-    super(props);
-    this.currentXPosition = 0;
-    this.scrollView = null;
-    this.tabsWidth = this.props.tabs.map(() => 0);
-    this.state = {
-      tabUnderlineWidth: props.tabs.map((_) => 0),
-    };
-  }
-
-  componentDidUpdate(prevProps: Readonly<ScrollableTabBarProps>) {
-    const { activeTab } = this.props;
-
-    if (prevProps.activeTab !== activeTab) {
-      this.scrollToTab(activeTab);
+  componentDidUpdate(prev: ScrollableTabBarProps, previous: State) {
+    const { activeTab, tabs } = this.props;
+    if (!tabs[activeTab]) return;
+    const key = keyOf(tabs[activeTab], activeTab);
+    const changed = prev.activeTab !== activeTab;
+    if (
+      changed ||
+      previous.frames[key] !== this.state.frames[key] ||
+      previous.viewport !== this.state.viewport ||
+      previous.content !== this.state.content
+    ) {
+      this.scrollToTab(activeTab, changed);
     }
   }
 
-  adjustPrevious = (page: number) => {
-    const lastHidden = Math.floor(this.currentXPosition / (constants.deviceWidth * 0.3));
-
-    if (page <= lastHidden) {
-      this.currentXPosition = constants.deviceWidth * 0.3 * page;
-      this?.scrollView?.scrollTo?.({
-        x: this.currentXPosition,
-      });
-    }
+  scrollToTab = (page: number, animated = true) => {
+    const { frames, viewport, content } = this.state;
+    const tab = this.props.tabs[page];
+    if (!tab || !viewport || !content) return;
+    const frame = frames[keyOf(tab, page)];
+    if (frame) this.scrollView?.scrollTo({ x: offsetFor(frame, viewport, content), animated });
   };
 
-  adjustNext = (page: number) => {
-    const invisibleX =
-      constants.deviceWidth + this.currentXPosition - constants.deviceWidth * 0.3 * (page + 1);
-
-    if (invisibleX < 0) {
-      this.currentXPosition = this.currentXPosition - invisibleX;
-      this?.scrollView?.scrollTo?.({
-        x: this.currentXPosition,
-      });
-    }
+  measure = (key: string, x: number, width: number) => {
+    const frame = frameFor(x, width);
+    if (!frame) return;
+    this.setState(({ frames }) => {
+      const old = frames[key];
+      return old?.x === frame.x && old.width === frame.width
+        ? null
+        : { frames: { ...frames, [key]: frame } };
+    });
   };
 
-  scrollToTab = (page: number) => {
-    const { tabs } = this.props;
-
-    if (tabs.length > 3) {
-      if (page === 0) {
-        this?.scrollView?.scrollTo?.({
-          x: 0,
-        });
-        this.currentXPosition = 0;
-      } else if (page !== tabs.length - 1) {
-        this.adjustPrevious(page - 1);
-        this.adjustNext(page + 1);
-      } else {
-        this?.scrollView?.scrollToEnd?.();
-        this.currentXPosition = constants.deviceWidth * 0.3 * tabs.length - constants.deviceWidth;
+  select = (page: number) => {
+    const { activeTab, tabs, goToPage } = this.props;
+    if (!tabs[page]) return;
+    if (activeTab === page) {
+      this.scrollToTab(page);
+      const repeat = tabs[page].onReselect;
+      if (repeat) {
+        repeat(page);
+        return;
       }
     }
+    goToPage(page);
   };
 
-  goToPage = (page: number) => {
-    const { goToPage } = this.props;
-
-    this.scrollToTab(page);
-
-    return goToPage(page);
-  };
-
-  renderIcon = (icon: Tab['icon'], page: number) => {
-    const { activeTab } = this.props;
-    const isActive = activeTab === page;
-
-    if (typeof icon === 'function') {
-      return icon(isActive);
-    }
-
-    return icon;
-  };
+  renderIndicator() {
+    const { tabUnderlineColor, tabs, scrollValue } = this.props;
+    if (!tabUnderlineColor) return null;
+    const geometry = indicator(tabs, this.state.frames, this.state.viewport);
+    if (!geometry) return null;
+    const { inputRange, left, width } = geometry;
+    // A single page has no adjacent segment to interpolate.
+    const position = (outputRange: number[]) =>
+      inputRange.length === 1
+        ? outputRange[0]
+        : scrollValue.interpolate({ inputRange, outputRange, extrapolate: 'clamp' });
+    return (
+      <Animated.View
+        accessible={false}
+        pointerEvents="none"
+        style={[
+          styles.tabUnderlineStyles,
+          {
+            left: 0,
+            width: position(width),
+            backgroundColor: tabUnderlineColor,
+            transform: [{ translateX: position(left) }],
+          },
+        ]}
+      />
+    );
+  }
 
   render() {
     const {
       activeTab,
-      scrollValue,
       tabs,
       tabTextStyle,
       tabTextActiveStyle,
@@ -131,122 +127,105 @@ class ScrollableTabBar extends React.PureComponent<ScrollableTabBarProps, State>
       tabsContainerBackgroundColor,
       tabWrapperStyle,
       tabsContainerStyle,
-      tabUnderlineColor,
       tabsContainerHorizontalPadding,
     } = this.props;
-    const { tabUnderlineWidth } = this.state;
-
-    const HORIZONTAL_PADDINGS = tabsContainerHorizontalPadding ?? UNDERLINE_PADDING;
-
-    const allSizes =
-      this.tabsWidth.every((it) => !!it) && this.tabsWidth.length > 0 && tabUnderlineColor;
-    const inputRanges = allSizes ? [0] : [0, 1];
-    const outputRanges = allSizes ? [HORIZONTAL_PADDINGS] : [HORIZONTAL_PADDINGS, 100];
-    let tabWidth = HORIZONTAL_PADDINGS;
-
-    if (tabUnderlineColor) {
-      for (let i = 0; i < this.tabsWidth.length; i++) {
-        if (this.tabsWidth.length && allSizes) {
-          if (i > 0) {
-            inputRanges[i] = Dimensions.get('screen').width * i;
-            outputRanges[i] = tabWidth;
-          }
-          tabWidth += this.tabsWidth[i];
-        }
-      }
-    }
-    const translateX = scrollValue.interpolate({
-      inputRange: inputRanges,
-      outputRange: outputRanges,
-    });
-
+    const padding = tabsContainerHorizontalPadding ?? UNDERLINE_PADDING;
     return (
       <View
-        style={[
-          styles.container,
-          {
-            backgroundColor: tabsContainerBackgroundColor,
-          },
-        ]}>
+        style={[styles.container, { backgroundColor: tabsContainerBackgroundColor }]}
+        onLayout={(e) => this.setState({ viewport: e.nativeEvent.layout.width })}
+      >
         <ScrollView
           style={styles.nestedStyle}
           contentContainerStyle={[
             styles.contentContainer,
             tabsContainerStyle,
             styles.noMargins,
-            { paddingLeft: HORIZONTAL_PADDINGS, paddingRight: HORIZONTAL_PADDINGS },
+            { paddingLeft: padding, paddingRight: padding },
           ]}
-          ref={(r) => (this.scrollView = r)}
-          onScrollEndDrag={(event) => (this.currentXPosition = event.nativeEvent.contentOffset.x)}
+          ref={(view) => {
+            this.scrollView = view;
+          }}
+          onContentSizeChange={(width) => this.setState({ content: width })}
+          keyboardShouldPersistTaps="handled"
           horizontal
           bounces={false}
-          showsHorizontalScrollIndicator={false}>
+          showsHorizontalScrollIndicator={false}
+        >
           {tabs.map((tab, page) => {
-            const isTabActive = activeTab === page;
-            const tabLabel = tab.title?.trim() || `Tab ${page + 1}`;
-
+            const selected = page === activeTab;
+            const key = keyOf(tab, page);
+            const longPress = tab.onLongPress;
             return (
               <TouchableOpacity
-                onLayout={(x) => {
-                  this.tabsWidth[page] = x.nativeEvent.layout.width;
-                }}
-                key={page + ':' + tabLabel}
+                key={key}
                 accessible
-                style={[tabWrapperStyle, styles.noMargins]}
-                accessibilityLabel={tabLabel}
+                testID={tab.testID}
+                accessibilityLabel={labelOf(tab, page)}
+                accessibilityHint={tab.accessibilityHint}
                 accessibilityRole="tab"
-                accessibilityState={{ selected: isTabActive }}
+                accessibilityState={{ selected }}
+                style={[tabWrapperStyle, styles.noMargins, tab.buttonStyle]}
+                hitSlop={tab.hitSlop}
+                onLayout={(event) => {
+                  const { x, width } = event.nativeEvent.layout;
+                  this.measure(key, x, width);
+                }}
                 activeOpacity={0.9}
-                onPress={() => this.goToPage(page)}>
+                onPress={() => this.select(page)}
+                onLongPress={longPress ? () => longPress(page) : undefined}
+              >
                 <View
                   style={[
                     styles.tabContainer,
                     tabTextContainerStyle,
-                    isTabActive && tabTextContainerActiveStyle,
-                  ]}>
-                  {this.renderIcon(tab.icon, page)}
-                  {tab.title && (
+                    selected && tabTextContainerActiveStyle,
+                  ]}
+                >
+                  {typeof tab.icon === 'function' ? tab.icon(selected) : tab.icon}
+                  {tab.renderLabel ? (
+                    tab.renderLabel(selected, page)
+                  ) : tab.title ? (
                     <Text
-                      onLayout={({
-                        nativeEvent: {
-                          layout: { width },
-                        },
-                      }) => {
-                        const newWidth = [...tabUnderlineWidth];
-
-                        newWidth[page] = width;
-                        this.setState({
-                          tabUnderlineWidth: newWidth,
-                        });
-                      }}
-                      style={[styles.tabText, tabTextStyle, isTabActive && tabTextActiveStyle]}>
+                      numberOfLines={tab.numberOfLines}
+                      allowFontScaling={tab.allowFontScaling}
+                      maxFontSizeMultiplier={tab.maxFontSizeMultiplier}
+                      style={[
+                        styles.tabText,
+                        tabTextStyle,
+                        tab.labelStyle,
+                        selected && tabTextActiveStyle,
+                        selected && tab.selectedLabelStyle,
+                      ]}
+                    >
                       {tab.title}
+                    </Text>
+                  ) : null}
+                  {tab.badge != null && tab.badge !== '' && (
+                    <Text
+                      style={[
+                        {
+                          marginHorizontal: 4,
+                          paddingHorizontal: 6,
+                          borderRadius: 8,
+                          backgroundColor: '#233a61',
+                          color: '#fff',
+                          fontSize: 12,
+                        },
+                        tab.badgeStyle,
+                      ]}
+                    >
+                      {tab.badge}
                     </Text>
                   )}
                 </View>
               </TouchableOpacity>
             );
           })}
-          {tabUnderlineColor && (
-            <Animated.View
-              style={[
-                styles.tabUnderlineStyles,
-                {
-                  width: this.tabsWidth[activeTab],
-                  backgroundColor: tabUnderlineColor,
-                  transform: [
-                    {
-                      translateX,
-                    },
-                  ],
-                },
-              ]}
-            />
-          )}
+          {this.renderIndicator()}
         </ScrollView>
       </View>
     );
   }
 }
-
 export default ScrollableTabBar;

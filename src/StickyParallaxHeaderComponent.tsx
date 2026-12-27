@@ -20,6 +20,7 @@ import { colors, constants } from './constants';
 import styles from './styles';
 import { getSafelyScrollNode, setRef } from './utils';
 import type { Tab } from './index';
+import { keyOf } from './components/ScrollableTabBar/tabGeometry';
 import type { ScrollableTabBarProps } from './components/ScrollableTabBar/ScrollableTabBar';
 import type { MountedTabType } from './index';
 
@@ -509,10 +510,10 @@ class StickyParallaxHeaderComponent extends Component<StickyParallaxHeaderProps,
             keyboardShouldPersistTaps={keyboardShouldPersistTaps}>
             {!tabs && children}
             {tabs &&
-              tabs.map((item) => (
+              tabs.map((item, index) => (
                 <View
-                  accessibilityLabel={item.title}
-                  key={item.title}
+                  accessibilityLabel={item.accessibilityLabel || item.title}
+                  key={keyOf(item,index)}
                   ref={(c) => {
                     this.tab = c;
                   }}>
