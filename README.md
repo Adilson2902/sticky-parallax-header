@@ -1,3 +1,32 @@
+# Cabeçalhos com paralaxe em React Native
+
+**React Native · TypeScript**
+
+Guia em português para navegar pelo código e pelos exemplos desta biblioteca. Os exemplos mostram como diferentes tipos de cabeçalho acompanham a rolagem e como configurar abas.
+
+## Por onde começar
+
+- [src/StickyParallaxHeaderComponent.tsx](./src/StickyParallaxHeaderComponent.tsx)
+- [docs/docs/headers/avatar-header.md](./docs/docs/headers/avatar-header.md)
+- [docs/docs/headers/details-header.md](./docs/docs/headers/details-header.md)
+- [docs/docs/guides/nested-scrollables.md](./docs/docs/guides/nested-scrollables.md)
+
+## Execução local
+
+```bash
+yarn install
+yarn typescript
+yarn test --runInBand
+```
+
+## Como conferir
+
+Compare o deslocamento do avatar com o comportamento das abas em listas aninhadas. Para uso em outro aplicativo, siga as instruções e a licença do projeto original abaixo.
+
+---
+
+## Documentação original
+
 <div align="center">
   <image align="center" src="./assets/readme_header.svg"/>
 </div>
@@ -6,7 +35,7 @@
 </div>
 
 <div align="center">
-  <image src="https://app.bitrise.io/app/1ffc1637c8691f4f/status.svg?token=2vMEootz4cobIHmtr5UeYg&branch=develop"/>
+
   <image src="https://badge.fury.io/js/react-native-sticky-parallax-header.svg"/>
   <image src="https://img.shields.io/npm/dt/react-native-sticky-parallax-header"/>
 </div>
